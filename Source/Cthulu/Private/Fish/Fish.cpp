@@ -1,0 +1,111 @@
+// Copyright Cthulu. All Rights Reserved.
+
+#include "Fish/Fish.h"
+#include "Components/StaticMeshComponent.h"
+#include "CthuluLog.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+AFish::AFish()
+{
+	// Nothing on the fish itself needs a per-frame update. Movement (slice 2) will be a
+	// component with its own tick, so only the systems that need ticking pay for it.
+	PrimaryActorTick.bCanEverTick = false;
+
+	// CreateDefaultSubobject is how an actor builds its components in the constructor.
+	// The TEXT name is the component's identity: Blueprints and saved levels find it by
+	// that name, so don't rename it casually.
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+
+	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	Mesh->SetupAttachment(Root);
+
+	// Fish never physically bump into anything — movement keeps them inside the tank
+	// with maths, not physics. QueryOnly + ignore everything for now; slice 3 opens up a
+	// custom "Interactable" trace channel so the cursor can find them through the glass.
+	Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Mesh->SetGenerateOverlapEvents(false);
+	Mesh->SetCanEverAffectNavigation(false);
+}
+
+void AFish::InitializeFish(const FDataTableRowHandle& InSpecies, AAquarium* InAquarium)
+{
+	Species = InSpecies;
+	Aquarium = InAquarium;
+
+	const FFishSpeciesRow* Row = GetSpecies();
+	if (!Row)
+	{
+		return;
+	}
+
+	// Only replace BP_Fish's body mesh if this species asks for it; 2D fish keep the plane.
+	if (Row->Mesh)
+	{
+		Mesh->SetStaticMesh(Row->Mesh);
+	}
+
+	// Multiply rather than overwrite, so a size/rotation set up on the mesh in BP_Fish
+	// (e.g. to make the plane face forward) is kept.
+	Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D() * Row->MeshScale);
+
+	ApplySwimTexture(Row->GetSwimTexture());
+}
+
+void AFish::ApplySwimTexture(UTexture2D* Texture)
+{
+	if (!Texture)
+	{
+		return;
+	}
+
+	// A material asset is shared by every mesh that uses it — changing it would change
+	// every fish at once. A Dynamic Material Instance (MID) is this fish's private copy,
+	// created at runtime, whose parameters can be set freely. CreateAndSetMaterialInstanceDynamic
+	// makes the copy from whatever material is in slot 0 and puts it on the mesh.
+	UMaterialInstanceDynamic* const Material = Mesh->CreateAndSetMaterialInstanceDynamic(0);
+	if (!Material)
+	{
+		UE_LOG(LogCthulu, Warning, TEXT("%s: body mesh has no material to put the fish texture on."), *GetName());
+		return;
+	}
+
+	// Setting a parameter that doesn't exist silently does nothing — the classic
+	// "why is my fish grey?" bug. So check, and say exactly what's wrong.
+	UTexture* Existing = nullptr;
+	if (!Material->GetTextureParameterValue(FMaterialParameterInfo(TextureParameterName), Existing))
+	{
+		UE_LOG(LogCthulu, Warning, TEXT("%s: material '%s' has no texture parameter named '%s'. Rename the parameter in the material, or change Texture Parameter Name in BP_Fish."),
+			*GetName(), *GetNameSafe(Material->Parent), *TextureParameterName.ToString());
+		return;
+	}
+
+	Material->SetTextureParameterValue(TextureParameterName, Texture);
+}
+
+const FFishSpeciesRow* AFish::GetSpecies() const
+{
+	// IsNull() = no table or no row name. Checking first avoids a log warning for fish
+	// that were never given a species.
+	if (Species.IsNull())
+	{
+		return nullptr;
+	}
+
+	// The context string is only used in the warning Unreal logs if the row is missing,
+	// so it says who was asking.
+	return Species.GetRow<FFishSpeciesRow>(TEXT("AFish::GetSpecies"));
+}
+
+bool AFish::GetSpeciesData(FFishSpeciesRow& OutSpecies) const
+{
+	if (const FFishSpeciesRow* Row = GetSpecies())
+	{
+		OutSpecies = *Row;
+		return true;
+	}
+	return false;
+}

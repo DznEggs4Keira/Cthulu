@@ -153,6 +153,109 @@ Pushing Live Coding past what it supports gives strange errors or a crash on the
 launch. When something is inexplicable, close the editor and do a clean build before
 debugging further.
 
+## Structs, enums and Data Tables
+
+**`USTRUCT(BlueprintType)`** marks a plain data bundle (`F` prefix) that the editor and
+Blueprints understand. Members are public — a struct is data, not an object with rules.
+
+**`UENUM(BlueprintType)`** on an `enum class Name : uint8` gives you a dropdown in the editor.
+Levels save the enum's *number*, so never reorder the entries — add new ones at the end.
+
+**Data Tables** are spreadsheets inside Unreal. A struct that inherits `FTableRowBase` defines
+the columns (`FFishSpeciesRow`); the Data Table asset holds the rows. Each row has a **row
+name** (an `FName`) that acts as its ID.
+
+To point at one row, use **`FDataTableRowHandle`** — it stores "which table + which row
+name". `Handle.GetRow<FFishSpeciesRow>(TEXT("who's asking"))` returns a pointer to the row, or
+`nullptr` if it's missing. Add `meta=(RowType="/Script/Cthulu.FishSpeciesRow")` to the
+`UPROPERTY` and the editor's picker only offers tables of that row type.
+
+Data Table vs. Chooser Table: a Data Table *stores facts* (one row per fish). A Chooser Table
+*makes a decision* from conditions ("if this and that, pick this result").
+
+## Components
+
+An actor is a container; **components** are the parts inside it — a mesh, a box, a camera, a
+piece of behaviour. They're built in the actor's constructor:
+
+```cpp
+Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+Mesh->SetupAttachment(Root);   // hang it off another component
+```
+
+The `TEXT("Mesh")` name is the component's identity — Blueprints and saved levels find it by
+that name, so don't rename it casually.
+
+Components aren't only for optional extras. Splitting one actor's separate systems (movement,
+age, hunger) into components keeps each in its own file with its own tests, its own Details
+panel section, and its own tick rate. Every `ACharacter` carries a `CharacterMovementComponent`.
+
+## Spawning actors, and deferred spawning
+
+`World->SpawnActor<T>(Class, Transform)` creates an actor and immediately runs its
+construction script and `BeginPlay`. Sometimes you need to hand the actor data *before*
+`BeginPlay` — so it starts up complete. That's **deferred spawning**:
+
+```cpp
+AFish* Fish = World->SpawnActorDeferred<AFish>(FishClass, Transform, Owner);
+Fish->InitializeFish(Species, this);   // give it its data first
+Fish->FinishSpawning(Transform);       // now construction script + BeginPlay run
+```
+
+`TSubclassOf<AFish>` is a variable holding a *class* (not an instance) that must be `AFish`
+or a child of it. It's how C++ is told "spawn the Blueprint version" without knowing its name.
+
+## The Class Default Object (CDO)
+
+For every class, Unreal builds one template instance from the constructor: the **CDO**.
+Every spawned actor starts as a copy of it, and the values you set in a Blueprint's *Class
+Defaults* are edits to the Blueprint's CDO. `GetDefault<AFish>()` returns it — handy in tests,
+and it exists even for `Abstract` classes.
+
+## Delegates: events you can subscribe to
+
+A delegate is an event other code can listen to. Declaring one describes its shape:
+
+```cpp
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAquariumFishChanged, AAquarium*, Aquarium, AFish*, Fish);
+```
+
+- **DYNAMIC** — Blueprints can bind to it (it works through reflection, so it's a bit slower).
+- **MULTICAST** — any number of listeners.
+- Expose it with `UPROPERTY(BlueprintAssignable)` and it appears as a bindable event in
+  Blueprint graphs.
+
+Firing it: `OnFishAdded.Broadcast(this, NewFish);`. Listening from C++:
+`OtherActor->OnDestroyed.AddDynamic(this, &AMyClass::HandleIt);` — the handler **must be a
+`UFUNCTION()`**, because dynamic delegates find it by name. Forgetting `UFUNCTION()` compiles
+fine and then fails at runtime with *"Unable to bind delegate"* — a classic trap.
+
+## Materials: assets, instances, and dynamic instances
+
+- A **Material** (`M_`) is the shader graph. Editing it means recompiling shaders.
+- A **Material Instance** (`MI_`) is an asset that reuses a material's graph with different
+  parameter values (textures, colours, numbers). No recompile. Made in the editor.
+- A **Dynamic Material Instance** (MID) is the same idea created *at runtime* in code, owned
+  by one mesh. Use it when each actor needs its own values — like each fish its own texture.
+
+```cpp
+UMaterialInstanceDynamic* Mat = Mesh->CreateAndSetMaterialInstanceDynamic(0); // slot 0
+Mat->SetTextureParameterValue(TEXT("FishTexture"), Texture);
+```
+
+Why not just change the material? A material asset is **shared** by every mesh using it —
+changing it changes all of them. The MID is a private copy.
+
+Trap: setting a parameter name that doesn't exist in the material **silently does nothing**.
+Names must match exactly. `AFish` checks first and logs a warning instead.
+
+## Logging
+
+`UE_LOG(LogCthulu, Warning, TEXT("%s is full"), *GetName());` writes to *Window → Output
+Log*. `LogCthulu` is our category (declared in `Public/CthuluLog.h` — include that to use it) — filter the Output Log by it.
+`%s` needs an `FString` dereferenced with `*`; `%d` is an integer; `%.2f` a float.
+Verbosity: `Log` (info), `Warning` (yellow), `Error` (red).
+
 ## When you're stuck
 
 - **`unresolved external symbol`** → a missing module in `Build.cs`, or a declared-but-not-

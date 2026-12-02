@@ -125,6 +125,27 @@ AddExpectedError(TEXT("Invalid slot index"), EAutomationExpectedErrorFlags::Cont
   better at it.
 - Blueprint graph internals. If logic needs testing, that's the signal to move it to C++.
 
+## Patterns we use
+
+**Plain functions for rules and maths.** `AquariumRules` and `FishSteering` are namespaces of
+ordinary functions — no actors, no level. A test just calls them with numbers and checks the
+answer. That's why the aquarium asks `AquariumRules::NumFishThatFit` instead of doing the sum
+itself: the rule becomes testable in one line.
+
+**Table-driven tests.** `AquariumRulesTest.cpp` lists cases as rows (`current, capacity,
+requested → expected`) and loops over them. A new edge case is one new line, and each row's
+name appears in the failure message.
+
+**Seeded randomness.** Anything random takes an `FRandomStream`. A stream built from the same
+seed (`FRandomStream Stream(1234);`) gives the same numbers every run, so a "random" test
+that fails once fails every time — which means it can be debugged.
+`FishSteeringTest.cpp` samples 5000 points and checks every one stays in the tank.
+
+**Contract tests on the CDO.** `GetDefault<AFish>()` returns the *Class Default Object* — the
+template instance built from the constructor, which exists even for `Abstract` classes. Tests
+like `FishTest.cpp` inspect it to lock in setup decisions ("the mesh is not the root", "the
+water volume has no collision"), each with a message saying *why* it matters.
+
 ## Rebuilding after adding a test file
 
 New `.cpp` files need a compile before the editor sees them:
