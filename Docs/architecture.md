@@ -122,7 +122,7 @@ BP_Aquarium (child of AAquarium) ── on BeginPlay, for each StartingFish entr
 - *Where the water is, how full the tank is* → `AAquarium`.
 - *Which fish the player has selected* → the player controller (slice 3), not the tank.
 
-**Setting it up in the editor.** Where they live: `Content/Data/DT_FishSpecies`, `Content/Blueprints/` (`BP_Fish`, `BP_Aquarium`, `BP_GM_Facility`), `Content/Assets/Assets/Fish/M_FishSprite`.
+**Setting it up in the editor.** Where they live: `Content/Data/DT_FishSpecies`, `Content/Blueprints/` (`BP_Fish`, `BP_Aquarium`, `BP_GM_Facility`), `Content/Assets/Fish/M_FishSprite`.
 
 1. `DT_FishSpecies` — *Content Browser → right-click → Miscellaneous → Data Table →
    FishSpeciesRow*. Add a row per species: Display Name + Info Portrait is enough (the

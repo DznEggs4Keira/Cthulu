@@ -20,7 +20,7 @@ Cthulu/
 ├── Config/            Project settings as .ini files (renderer, input, default map)
 ├── Content/           All assets. Binary, Git-LFS tracked, only editable in the editor.
 │   ├── Maps/          L_MainMenu_Art (main menu, startup map), MMain (the facility)
-│   ├── Blueprints/    Actor Blueprints: menu (buttons, camera rig, BP_PC) and facility (BP_Fish, BP_Aquarium, BP_GM_Facility)
+│   ├── Blueprints/    Actor Blueprints: menu (BP_Play, BP_Settings, BP_Exit buttons) and facility (BP_Fish, BP_Aquarium, BP_GM_Facility)
 │   ├── Data/          Data Tables (DT_FishSpecies)
 │   ├── Widgets/       Widget Blueprints for the menu (WBP_*)
 │   ├── Materials/     Monitors/ — the CRT camera-feed materials + render targets
