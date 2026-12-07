@@ -59,6 +59,31 @@ bool FFishSpeciesRowProblemsTest::RunTest(const FString& Parameters)
 	BlankName.DisplayName = FText::FromString(TEXT("   "));
 	TestEqual(TEXT("A name of only spaces counts as empty"), BlankName.GetProblems().Num(), 1);
 
+	// Swimming columns. Each broken value must be caught, because a fish with zero speed
+	// or zero acceleration would spawn and then sit frozen forever with no clue why.
+	FFishSpeciesRow NoSpeed = Good;
+	NoSpeed.SwimSpeed = 0.0f;
+	TestEqual(TEXT("Zero SwimSpeed is reported"), NoSpeed.GetProblems().Num(), 1);
+
+	FFishSpeciesRow NoAcceleration = Good;
+	NoAcceleration.Acceleration = -5.0f;
+	TestEqual(TEXT("Negative Acceleration is reported"), NoAcceleration.GetProblems().Num(), 1);
+
+	FFishSpeciesRow BackwardsRest = Good;
+	BackwardsRest.MinRestTime = 3.0f;
+	BackwardsRest.MaxRestTime = 1.0f;
+	TestEqual(TEXT("MinRestTime above MaxRestTime is reported"), BackwardsRest.GetProblems().Num(), 1);
+
+	FFishSpeciesRow FixedRest = Good;
+	FixedRest.MinRestTime = 1.0f;
+	FixedRest.MaxRestTime = 1.0f;
+	TestEqual(TEXT("Equal Min and Max rest time (always the same pause) is fine"), FixedRest.GetProblems().Num(), 0);
+
+	FFishSpeciesRow NoRest = Good;
+	NoRest.MinRestTime = 0.0f;
+	NoRest.MaxRestTime = 0.0f;
+	TestEqual(TEXT("Zero rest (a fish that never stops) is fine"), NoRest.GetProblems().Num(), 0);
+
 	return true;
 }
 

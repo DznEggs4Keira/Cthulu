@@ -92,7 +92,8 @@ the parent later can drop variables and break connections.
 ### Fish and tanks
 
 The core of the game: fish living in tanks. Built in slices (see the
-[devlog](devlog/2026-12-01.md) for the full plan). **Slice 1 is done:** fish spawn in a tank.
+[devlog](devlog/2026-12-01.md) for the full plan). **Slices 1–2 are done:** fish spawn in a
+tank and swim around it.
 
 ```
 DT_FishSpecies (Data Table, rows of FFishSpeciesRow)
@@ -104,22 +105,27 @@ BP_Aquarium (child of AAquarium) ── on BeginPlay, for each StartingFish entr
         │  Capacity, WallMargin, TankType                                 BP_Fish (child of AFish)
         │                                                                  knows its species row
         └── keeps the list of fish, fires OnFishAdded / OnFishRemoved      and its aquarium
+                                                                                   │
+                                                          Movement (UFishMovementComponent)
+                                                          ticks: rest → pick spot → swim → rest
 ```
 
 | File | What it is |
 | --- | --- |
 | `Public/Fish/FishSpeciesRow.h` | `FFishSpeciesRow` — the columns of the species Data Table. One row per species; the **row name is the species' permanent ID**. `GetProblems()` lists anything missing. |
 | `Public/Fish/TankType.h` | `ETankType` — Main / Mate / Sell. Never reorder (levels store the number). |
-| `Public/Fish/Fish.h` | `AFish` — one fish. Holds its species (`FDataTableRowHandle`) and its tank. A hub: behaviours (movement, age, hunger) will attach as components. |
+| `Public/Fish/Fish.h` | `AFish` — one fish. Holds its species (`FDataTableRowHandle`) and its tank. A hub: behaviours attach as components (movement now; age and hunger later). Components: `Root → Pivot → Mesh`, plus `Movement`. |
+| `Public/Fish/FishMovementComponent.h` | `UFishMovementComponent` — the swimming "brain". Remembers resting/swimming, the target and velocity; calls `FishSteering` each frame; mirrors the card via `Pivot`. `SetMovementPaused` freezes it (for dragging, slice 4). |
 | `Public/Fish/Aquarium.h` | `AAquarium` — water box, capacity, spawning, fish list, events. Also `FFishSpawnEntry` ("3 × Goldfish"). |
 | `Public/Fish/AquariumRules.h` | Plain functions for tank rules. Today: how many fish fit. Later: transfer rules. |
-| `Public/Fish/FishSteering.h` | Plain functions for fish maths. Today: random point in the water. Slice 2: steering. |
+| `Public/Fish/FishSteering.h` | Plain functions for fish maths: random point in the water, `Step` (one frame of "arrive" steering), `KeepInBox`, `UpdateFacing`. |
 | `Public/Game/CthuluGameMode.h` | `ACthuluGameMode` — no player pawn; the view comes from a fixed camera. |
 
 **Who owns what** (the question that decides where code goes):
 - *What a species is* → the Data Table row.
 - *What this particular fish is* → `AFish`.
 - *Where the water is, how full the tank is* → `AAquarium`.
+- *How this fish is moving right now* → its `Movement` component.
 - *Which fish the player has selected* → the player controller (slice 3), not the tank.
 
 **Setting it up in the editor.** Where they live: `Content/Data/DT_FishSpecies`, `Content/Blueprints/` (`BP_Fish`, `BP_Aquarium`, `BP_GM_Facility`), `Content/Assets/Fish/M_FishSprite`.
@@ -130,13 +136,15 @@ BP_Aquarium (child of AAquarium) ── on BeginPlay, for each StartingFish entr
    Choose row names carefully: they're IDs.
 2. `M_FishSprite` — see *Fish are 2D cards* below.
 3. `BP_Fish` — Blueprint class, parent *Fish*. Select the **Mesh** component: Static Mesh =
-   the engine's `Plane`, Material = `M_FishSprite`, and rotate it so the plane faces the
-   actor's forward (red arrow, +X) — try Pitch 90 or -90 and check in the viewport.
+   the engine's `Plane`, Material = `M_FishSprite`, and rotate it so that, **as seen through
+   the tank camera**, the plane faces you and the fish appears upright. The Mesh's X axis then
+   points to screen-right; swimming uses that to know which way is "right". Leave **Pivot**
+   at its default transform.
 4. `BP_Aquarium` — Blueprint class, parent *Aquarium*. In *Class Defaults* set **Fish Class**
    = `BP_Fish`. Add the tank mesh/glass as children of `WaterVolume`. Size the water with the
    box's **Box Extent**, not by scaling.
-5. Place `BP_Aquarium` in `MMain` with its **red arrow (+X) pointing at the camera** — fish
-   spawn facing the tank's forward. On the placed copy set **Tank Type** and fill
+5. Place `BP_Aquarium` in `MMain` facing its camera. Fish spawn with the tank's rotation, so
+   if you rotate a tank, re-check the plane in `BP_Fish` (step 3). On the placed copy set **Tank Type** and fill
    **Starting Fish** (pick `DT_FishSpecies` + a row, and a count).
 6. `BP_GM_Facility` (in `Content/Blueprints/`) — Blueprint class, parent *Cthulu Game Mode*.
    In `MMain`'s *World Settings → GameMode Override* pick it.
@@ -165,7 +173,7 @@ Why these settings:
 - **Masked, not Translucent.** Each pixel is fully shown or fully cut out using the alpha.
   The fish sit behind translucent glass, and translucent-behind-translucent sorts badly
   (fish flicker and pop through each other). Masked sorts correctly and is cheaper.
-- **Two Sided** so a mirrored card (slice 2: fish turning around) is still visible.
+- **Two Sided** so a mirrored card (a fish turning around) is still visible.
 - **Lit** (default) so the tank lighting and Lumen affect the fish. If they look too dark,
   add some of the texture into Emissive rather than switching to Unlit.
 
@@ -180,8 +188,62 @@ Fish textures:
 If a fish shows up grey or blank, check the Output Log for `LogCthulu`: `AFish` warns if the
 material has no parameter called `FishTexture`.
 
+#### How fish swim
+
+Each fish loops: **rest** (a random time between the species' `MinRestTime` and
+`MaxRestTime`) → **pick a random spot** in the water → **swim there** → rest again. A new
+fish starts with a short random rest (up to `MaxStartDelay`), so a full tank doesn't set
+off in unison.
+
+The swimming is "arrive" steering, in `FishSteering::Step`:
+- The fish wants to go at `SwimSpeed`, straight at the target.
+- Near the target it wants to go slower — `√(2 × Acceleration × distance)`, the fastest speed
+  it can still brake from in time (the same maths as a car's stopping distance). So it eases
+  in, with nothing extra to tune.
+- Its velocity can only change by `Acceleration` per second. That one limit makes it speed
+  up gradually, brake gradually, and swing round turns in curves. **Low acceleration = lazy,
+  floaty fish with wide turns; high = darting.**
+- If a frame would carry it past the target, it lands exactly on it instead.
+
+All of this happens in the **tank's local space** — a box centred on (0,0,0) — and the
+result is converted to world space. `KeepInBox` stops a fish swinging wide into the glass.
+
+**Facing.** "Right on screen" is taken from the card itself: the **Mesh's X axis**, as you
+laid the plane out in `BP_Fish`. You already line the card up to look right through the
+camera, so it knows which way is right, however the tank is rotated in the level. When a
+fish's sideways speed along that axis passes `FacingThreshold`, it turns: the `Pivot` spins
+around the vertical axis from 0° to 180° over `TurnDuration` seconds. At 180° the camera sees
+the back of the card, which the Two Sided material draws mirrored, so the fish now points
+the other way. The dead zone stops a fish swimming straight up from flickering.
+
+Why the `Pivot`? Two jobs, two components. `Mesh` holds *how the card is laid out* (your
+rotation in `BP_Fish`; code never touches it). `Pivot` holds *which way the fish is facing
+right now* (code-owned). Turning the Mesh directly would mean fighting your setup every turn.
+This is the common "visual root" pattern.
+
+> **Trap we hit:** the first version mirrored the fish by scaling `Pivot` to −1 on Y. Unreal
+> stores a transform as separate location / rotation / scale, and a negative scale on a parent
+> whose child is rotated can't always be combined exactly. Unreal re-expressed it as a
+> different rotation, and the fish tumbled like a coin instead of mirroring. Rotating has no
+> such problem. It also assumed the tank's Y axis was "sideways", which wasn't true in `MMain`.
+> Hence the rule now comes from the card, and is tested in `FishFaceTheWayTheySwim`.
+
+**Tuning** — where each knob lives:
+
+| Knob | Where | What it does |
+| --- | --- | --- |
+| Swim Speed, Acceleration, Min/Max Rest Time | `DT_FishSpecies` row (*Swimming*) | Per-species personality |
+| Facing Threshold, Turn Duration, Max Start Delay | `BP_Fish` → select **Movement** | Same for every fish |
+| Texture Faces Right | `BP_Fish` → **Movement** | On = fish art is drawn facing right (the convention). Flip it if every fish swims backwards |
+| Wall Margin | placed `BP_Aquarium` | How far fish stay from the glass |
+
+Speeds are in the water volume's *unscaled* units — another reason to size tanks with Box
+Extent, not scale. A tank that is thin along the camera direction (the Y extent in `MMain`) keeps fish from swimming toward and away from
+the camera, which flat cards don't show well.
+
 **Known traps:**
 - Renaming a Data Table row breaks every reference to it. Add a new row instead.
+- Don't move or scale `Pivot` in `BP_Fish`. The movement component overwrites its scale.
 - The Data Table holds hard references, so loading it loads every fish mesh and portrait.
   Fine for dozens of species; revisit (soft references) if it grows to hundreds.
 

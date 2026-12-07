@@ -37,4 +37,5 @@ things are now*. If a decision changes how a system works, update both.
 
 | Date | Summary |
 | --- | --- |
+| [2026-12-07](2026-12-07.md) | Fixed asset references broken by the art merge (redirectors, conflicted LFS pointers); slice 2 built (fish swim and turn) |
 | [2026-12-01](2026-12-01.md) | Back after a break: fish system planned (5 slices), slice 1 built (fish spawn in the tank as 2D cards), devlog started |

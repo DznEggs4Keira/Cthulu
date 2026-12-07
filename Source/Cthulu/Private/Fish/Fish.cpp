@@ -5,12 +5,13 @@
 #include "CthuluLog.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Fish/FishMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 AFish::AFish()
 {
-	// Nothing on the fish itself needs a per-frame update. Movement (slice 2) will be a
-	// component with its own tick, so only the systems that need ticking pay for it.
+	// Nothing on the fish itself needs a per-frame update. Movement is a component with
+	// its own tick, so only the systems that need ticking pay for it.
 	PrimaryActorTick.bCanEverTick = false;
 
 	// CreateDefaultSubobject is how an actor builds its components in the constructor.
@@ -19,8 +20,15 @@ AFish::AFish()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
 
+	Pivot = CreateDefaultSubobject<USceneComponent>(TEXT("Pivot"));
+	Pivot->SetupAttachment(Root);
+
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
-	Mesh->SetupAttachment(Root);
+	Mesh->SetupAttachment(Pivot);
+
+	// An ActorComponent (not a SceneComponent): it has no position of its own, so it
+	// isn't attached to anything — it just lives on the actor and runs logic.
+	Movement = CreateDefaultSubobject<UFishMovementComponent>(TEXT("Movement"));
 
 	// Fish never physically bump into anything — movement keeps them inside the tank
 	// with maths, not physics. QueryOnly + ignore everything for now; slice 3 opens up a

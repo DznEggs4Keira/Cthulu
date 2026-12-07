@@ -61,6 +61,25 @@ struct CTHULU_API FFishSpeciesRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0.01", UIMin = "0.1", UIMax = "5.0"))
 	float MeshScale = 1.0f;
 
+	/** Top cruising speed in the tank, in cm per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Swimming", meta = (ClampMin = "0.1", UIMin = "5", UIMax = "200", Units = "cm/s"))
+	float SwimSpeed = 30.0f;
+
+	/**
+	 * How quickly the fish speeds up, slows down and turns, in cm/s². Low = slow, floaty,
+	 * wide turns. High = darting, snappy turns. Around 2x SwimSpeed is a calm fish.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Swimming", meta = (ClampMin = "0.1", UIMin = "5", UIMax = "500"))
+	float Acceleration = 60.0f;
+
+	/** Shortest pause (seconds) between reaching one spot and heading for the next. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Swimming", meta = (ClampMin = "0", Units = "s"))
+	float MinRestTime = 0.5f;
+
+	/** Longest pause (seconds) between swims. Each pause is a random time between Min and Max. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Swimming", meta = (ClampMin = "0", Units = "s"))
+	float MaxRestTime = 2.0f;
+
 	/** The texture to put on the fish's body: SwimTexture if set, otherwise InfoPortrait. May be null. */
 	UTexture2D* GetSwimTexture() const;
 

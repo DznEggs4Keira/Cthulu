@@ -190,6 +190,87 @@ Components aren't only for optional extras. Splitting one actor's separate syste
 age, hunger) into components keeps each in its own file with its own tests, its own Details
 panel section, and its own tick rate. Every `ACharacter` carries a `CharacterMovementComponent`.
 
+There are two kinds:
+- **Scene components** (`USceneComponent` and children such as meshes and boxes) have a
+  position, so they attach to each other in a tree (`SetupAttachment`).
+- **Actor components** (`UActorComponent`) have no position. They aren't attached to
+  anything; they just live on the actor and run logic. `UFishMovementComponent` is one.
+
+A plain `USceneComponent` with nothing in it is still useful as a **pivot**: a handle you can
+move, rotate or scale to affect everything under it. `AFish` has `Root → Pivot → Mesh`, and
+turns the fish around by spinning `Pivot` 180° around the vertical axis. That leaves the
+mesh's own settings alone.
+
+**Trap: negative scale on a parent of a rotated child.** A common 2D trick is to flip a
+sprite by scaling it to −1. In Unreal, transforms are stored as separate location / rotation
+/ scale. When a parent is scaled negatively and its child is rotated, the combination can't
+always be represented that way, so Unreal turns it into a different rotation. We tried it, and
+the fish tumbled like a coin instead of mirroring. Prefer rotating, or put negative scale only
+on the very last component in the chain.
+
+## Ticking: running code every frame
+
+`Tick(DeltaTime)` on an actor, or `TickComponent(DeltaTime, ...)` on a component, runs once
+per frame. **`DeltaTime`** is the seconds since the last frame, about 0.016 at 60 fps. Always
+multiply speeds by it (`Position += Velocity * DeltaTime`). Otherwise a fish swims twice as
+fast on a 120 fps machine.
+
+Ticking is opt-in, set in the constructor:
+
+```cpp
+PrimaryActorTick.bCanEverTick = false;      // on an actor
+PrimaryComponentTick.bCanEverTick = true;   // on a component
+```
+
+An actor and its components tick **independently**. `AFish` doesn't tick, but its movement
+component does. That's the point: only systems that need per-frame work pay for it.
+Hundreds of ticking objects are fine; thousands doing heavy work each frame are where
+performance goes.
+
+Keep per-frame work light. `UFishMovementComponent` copies its species numbers once in
+`BeginPlay` rather than looking them up in the Data Table every frame. It also only changes
+the pivot's scale on frames where it actually changed.
+
+## Moving and renaming assets: redirectors
+
+Assets refer to each other by **path**, e.g. `/Game/Assets/Fish/Clownfish_Adult`. When you
+move or rename an asset in the editor, Unreal leaves a hidden **redirector** at the old path,
+saying "this moved over there". Anything still using the old path follows the redirector, so
+nothing breaks.
+
+Redirectors are meant to be temporary:
+- **Fix Up Redirectors** (right-click a folder) updates everything that uses the old path, then
+  deletes the redirectors.
+- **Only assets on your machine get updated.** If a teammate's branch has assets you don't,
+  their references stay pointed at the old path. If the redirector is gone too, they break.
+  That's what happened in December when `Assets/Assets/` was flattened (see the
+  [2026-12-07 devlog](devlog/2026-12-07.md)).
+
+Rules:
+1. Move and rename **in the editor**, never in Explorer or with git. The editor fixes up
+   references; Explorer doesn't.
+2. Merge everyone's work **before** a big reorganisation, then reorganise, run Fix Up
+   Redirectors, and commit that on its own.
+3. Never rename a Data Table row or a C++ class a Blueprint inherits from casually. Those
+   have no redirectors.
+
+## Merge conflicts on binary assets
+
+Git can't merge a `.uasset` or `.umap` — there's no way to combine two versions of a binary
+file. With Git LFS, the file in git is a small text "pointer" to the real file. If a merge
+conflicts, git writes its conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) into that pointer.
+**Never commit it like that.** The file becomes text that Unreal can't open, and it disappears
+from the Content Browser (that's what happened to `BP_PC`). Pick one whole version instead:
+
+```
+git checkout --ours   Content/Path/To/Asset.uasset   # keep yours
+git checkout --theirs Content/Path/To/Asset.uasset   # keep theirs
+```
+
+Then open it in the editor to check it before committing. If both versions had changes you
+need, redo one side's changes by hand in the editor. The best prevention is not editing the
+same asset at the same time; the maps are LFS-lockable for that reason.
+
 ## Spawning actors, and deferred spawning
 
 `World->SpawnActor<T>(Class, Transform)` creates an actor and immediately runs its

@@ -9,6 +9,7 @@
 #include "Fish.generated.h"
 
 class AAquarium;
+class UFishMovementComponent;
 class UStaticMeshComponent;
 
 /**
@@ -56,6 +57,10 @@ public:
 
 	UStaticMeshComponent* GetMesh() const { return Mesh; }
 
+	USceneComponent* GetPivot() const { return Pivot; }
+
+	UFishMovementComponent* GetMovement() const { return Movement; }
+
 	FName GetTextureParameterName() const { return TextureParameterName; }
 
 protected:
@@ -78,6 +83,19 @@ private:
 	 */
 	UPROPERTY(VisibleAnywhere, Category = "Fish")
 	TObjectPtr<USceneComponent> Root;
+
+	/**
+	 * Sits between Root and Mesh, and exists to be turned: the movement component spins
+	 * it half a turn (yaw 180) to make the fish face the other way. Turning this rather
+	 * than Mesh leaves the rotation and scale you set on the plane in BP_Fish untouched.
+	 * Leave its transform at default in the Blueprint — the code owns it.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "Fish")
+	TObjectPtr<USceneComponent> Pivot;
+
+	/** Swimming. Tune it in BP_Fish by selecting "Movement" in the Components panel. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fish", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UFishMovementComponent> Movement;
 
 	/**
 	 * The fish's visible body. Set it up in BP_Fish: a plane mesh with M_FishSprite,

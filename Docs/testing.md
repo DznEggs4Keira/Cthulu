@@ -141,6 +141,17 @@ seed (`FRandomStream Stream(1234);`) gives the same numbers every run, so a "ran
 that fails once fails every time — which means it can be debugged.
 `FishSteeringTest.cpp` samples 5000 points and checks every one stays in the tank.
 
+**Simulation tests.** For behaviour that plays out over time, run the maths frame by frame
+in a loop, the way the game would, and check a promise on *every* frame. For example,
+`NeverLeavesTheTank` simulates five minutes of a fish wandering at 60 fps and fails the moment
+it's outside the glass. Three habits make these trustworthy:
+- **Stop at the first failure** (`AddError` then `break`), with the frame number and values in
+  the message. One clear failure is easier to read than 18,000.
+- **Check the test actually did something.** That test also asserts the fish reached more than
+  10 targets. Otherwise a fish stuck in place would "pass" by never leaving the tank.
+- **Try the nasty cases,** not just the normal one. Examples: a 0.5 s frame (a hitch), a fish
+  already moving the wrong way, `DeltaTime` of 0.
+
 **Contract tests on the CDO.** `GetDefault<AFish>()` returns the *Class Default Object* — the
 template instance built from the constructor, which exists even for `Abstract` classes. Tests
 like `FishTest.cpp` inspect it to lock in setup decisions ("the mesh is not the root", "the

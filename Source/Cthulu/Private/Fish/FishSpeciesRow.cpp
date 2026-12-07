@@ -32,5 +32,21 @@ TArray<FString> FFishSpeciesRow::GetProblems() const
 		Problems.Add(FString::Printf(TEXT("MeshScale must be above zero (is %.2f)"), MeshScale));
 	}
 
+	// A fish that can't move or can't change speed would sit frozen forever.
+	if (SwimSpeed <= 0.0f)
+	{
+		Problems.Add(FString::Printf(TEXT("SwimSpeed must be above zero (is %.2f)"), SwimSpeed));
+	}
+	if (Acceleration <= 0.0f)
+	{
+		Problems.Add(FString::Printf(TEXT("Acceleration must be above zero (is %.2f)"), Acceleration));
+	}
+
+	// ClampMin can't express "Min <= Max" between two columns, so it's checked here.
+	if (MinRestTime < 0.0f || MaxRestTime < MinRestTime)
+	{
+		Problems.Add(FString::Printf(TEXT("Rest times must satisfy 0 <= MinRestTime <= MaxRestTime (are %.2f and %.2f)"), MinRestTime, MaxRestTime));
+	}
+
 	return Problems;
 }

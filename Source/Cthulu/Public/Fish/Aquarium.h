@@ -73,6 +73,9 @@ public:
 
 	UBoxComponent* GetWaterVolume() const { return WaterVolume; }
 
+	/** How far fish stay from the glass. Spawning and swimming both respect it. */
+	float GetWallMargin() const { return WallMargin; }
+
 	/** Fired after a fish is spawned into (or, later, moved into) this tank. */
 	UPROPERTY(BlueprintAssignable, Category = "Aquarium|Events")
 	FOnAquariumFishChanged OnFishAdded;
