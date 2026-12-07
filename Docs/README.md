@@ -11,6 +11,7 @@ than no doc.
 | [architecture.md](architecture.md) | What systems exist, where they live, and how they connect |
 | [testing.md](testing.md) | How testing works in Unreal, and how to run ours |
 | [unreal-cpp-primer.md](unreal-cpp-primer.md) | What all the C++ / Unreal "magic" actually does |
+| [warmups.md](warmups.md) | The session-start warm-up: how it works, topic list, and a log of the ones done |
 | [devlog/](devlog/README.md) | What was done each session, and why. **Start here when coming back.** |
 
 ## Where everything is

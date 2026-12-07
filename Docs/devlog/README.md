@@ -14,6 +14,9 @@ Keep it short. Plain language. Links to files rather than pasted code.
 ```markdown
 # YYYY-MM-DD — <one-line title>
 
+## Warm-up
+Topic and exercise from the session-start warm-up (see ../warmups.md), and how it went.
+
 ## Done
 What changed, in plain words. One bullet per thing.
 
