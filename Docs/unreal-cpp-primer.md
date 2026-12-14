@@ -330,6 +330,36 @@ changing it changes all of them. The MID is a private copy.
 Trap: setting a parameter name that doesn't exist in the material **silently does nothing**.
 Names must match exactly. `AFish` checks first and logs a warning instead.
 
+**Overlay materials.** Every mesh component has an *Overlay Material* (Details → Rendering,
+hidden under the advanced arrow), and since UE 5.5 a per-slot version too. An overlay draws
+the **whole mesh a second time**, on top, with that material. It's meant for effects like
+outlines or a hit flash. It's also easy to fill by accident, and then you see two images
+stacked with no error anywhere. A mesh *asset* can carry an overlay too, and
+`GetOverlayMaterial()` returns either one.
+
+## Passing things to functions: value, reference, pointer
+
+Every parameter is handed over in one of three ways, and our code uses all three on purpose:
+
+| Written as | What the function gets | Used for |
+| --- | --- | --- |
+| `FVector V` | its own **copy**; changes vanish when it returns | small things (`float`, `bool`); functions that return a new result, like `FishSteering::Step` |
+| `const FVector& V` | the caller's **actual** variable, read-only | reading structs without copying them |
+| `FVector& V` | the caller's actual variable, writable | "out" parameters that fill in the caller's variable (`GetSpeciesData(FFishSpeciesRow& OutSpecies)`), or things that must change (`FRandomStream&`, which advances as it's used) |
+| `AFish* F` | a copy of an **address**, which still leads to the same object; can be `nullptr` | anything that might not exist, and every `UObject` |
+
+- `&C` means "the address of `C`". `*Ptr` means "the thing at this address": it turns a
+  pointer into the object, for example to pass it to a function that wants a reference
+  (`FindLookProblems(*Mesh)`). `Ptr->X` is shorthand for `(*Ptr).X`.
+- A pointer can be null, so **check it before using it**. A reference can't be null, so
+  taking a `const T&` also tells callers "there must be one".
+- The compiler checks rules, not intentions. Changing a by-value copy is legal and does
+  nothing for the caller. A test catches that, and `const` turns your intention ("I won't
+  change this") into a rule the compiler enforces.
+- UE5's `FVector` is made of **doubles**. `TestEqual(TEXT("..."), V.X, 1.0f)` won't compile
+  ("C2666: overloaded functions have similar conversions") because it mixes a double with a
+  float. Write `1.0`, without the `f`.
+
 ## Logging
 
 `UE_LOG(LogCthulu, Warning, TEXT("%s is full"), *GetName());` writes to *Window → Output

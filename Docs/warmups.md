@@ -47,3 +47,4 @@ not repeated until the list is used up. New ones get added as the project grows.
 
 | Date | Topic | Exercise | Notes |
 | --- | --- | --- | --- |
+| 2026-12-14 | Pointers vs references vs values | Concept drill: write `AddTenByValue/Reference/Pointer`, predict `X` after each, run a test | Function bodies (incl. null check) right first time. Predictions missed: by value → 0 (the function changed a copy), by pointer → 10 (the *address* is copied, but it still leads to the caller's variable). Bonus: the compiler checks rules, not intent; tests and `const` are how you catch "does nothing". Side lesson: C2666 ambiguous overload. UE5 `FVector` is `double`, so `TestEqual(double, float)` won't compile. |

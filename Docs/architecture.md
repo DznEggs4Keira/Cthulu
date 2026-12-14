@@ -188,6 +188,16 @@ Fish textures:
 If a fish shows up grey or blank, check the Output Log for `LogCthulu`: `AFish` warns if the
 material has no parameter called `FishTexture`.
 
+If a fish shows **two pictures on top of each other** (usually the default fish over the
+species texture), the Mesh has an **Overlay Material** set. This happened twice while building
+slice 2. An overlay draws the whole mesh a *second* time with that material, and only slot 0
+gets the species texture, so the overlay copy keeps the default picture. Clear it in
+`BP_Fish` → select *Mesh* → Details → *Rendering* (expand the advanced ▾ arrow) → *Overlay
+Material* (or *Material Slots Overlay Material*). `AFish::FindLookProblems` checks for both
+when a fish spawns and logs a `LogCthulu` warning that names the material. It warns rather
+than clearing the overlay, so a mistake is never hidden. A deliberate overlay added at runtime
+(for example, a selection highlight later) is set after spawning, so it doesn't trip the check.
+
 #### How fish swim
 
 Each fish loops: **rest** (a random time between the species' `MinRestTime` and

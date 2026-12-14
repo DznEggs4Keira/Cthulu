@@ -10,6 +10,7 @@
 
 class AAquarium;
 class UFishMovementComponent;
+class UMeshComponent;
 class UStaticMeshComponent;
 
 /**
@@ -62,6 +63,19 @@ public:
 	UFishMovementComponent* GetMovement() const { return Movement; }
 
 	FName GetTextureParameterName() const { return TextureParameterName; }
+
+	/**
+	 * Everything set up on a fish body that would make it look wrong, as human-readable
+	 * messages. Empty = fine. Checked when a fish spawns; each problem goes to the Output Log.
+	 *
+	 * Today it catches one trap: an Overlay Material. An overlay draws the whole mesh a
+	 * second time on top, and that copy never receives the species texture, so you see the
+	 * default fish painted over the real one (the "double texture" bug).
+	 *
+	 * Static and takes a mesh rather than a fish, so a test can check a bare mesh component
+	 * without spawning anything. A reference, not a pointer: there must be a mesh to check.
+	 */
+	static TArray<FString> FindLookProblems(const UMeshComponent& Body);
 
 protected:
 	/**

@@ -152,6 +152,16 @@ it's outside the glass. Three habits make these trustworthy:
 - **Try the nasty cases,** not just the normal one. Examples: a 0.5 s frame (a hitch), a fish
   already moving the wrong way, `DeltaTime` of 0.
 
+**Test-first: watch it fail.** For a new check, write the function as a stub that does
+nothing, write the test, and run it. It should go **red**. Then write the real body and watch
+the same test go green. A test that has never failed might not be testing anything.
+`FishTest.cpp`'s `WarnsAboutOverlayMaterial` was written this way. It also shows the
+**smoke-alarm** idea: the test never touches `BP_Fish`. It builds a bare mesh with
+`NewObject<UStaticMeshComponent>()`, deliberately sets the bad overlay, and checks that the
+detector notices. The real `BP_Fish` gets checked by the same function when a fish spawns.
+Index into a result list (`Problems[0]`) only after checking it isn't empty, so a broken
+detector fails the test instead of crashing the run.
+
 **Contract tests on the CDO.** `GetDefault<AFish>()` returns the *Class Default Object* — the
 template instance built from the constructor, which exists even for `Abstract` classes. Tests
 like `FishTest.cpp` inspect it to lock in setup decisions ("the mesh is not the root", "the

@@ -2,6 +2,7 @@
 
 #include "Fish/Fish.h"
 #include "Fish/FishMovementComponent.h"
+#include "Materials/Material.h"
 #include "Components/StaticMeshComponent.h"
 #include "Misc/AutomationTest.h"
 
@@ -62,6 +63,65 @@ bool FFishContractTest::RunTest(const FString& Parameters)
 
 	TestEqual(TEXT("Default texture parameter name must match the one M_FishSprite is documented to use"),
 		Cdo->GetTextureParameterName(), FName(TEXT("FishTexture")));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFishOverlayWarningTest,
+	"Cthulu.Fish.Fish.WarnsAboutOverlayMaterial",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+/**
+ * The "smoke alarm" test for AFish::FindLookProblems: build a bare mesh, light the match
+ * (put an overlay on it ourselves), check the alarm goes off. It never looks at BP_Fish;
+ * the real BP_Fish gets checked by the same function every time a fish spawns.
+ */
+bool FFishOverlayWarningTest::RunTest(const FString& Parameters)
+{
+	// 1. The fake situation: a bare mesh component, no actor, no level.
+	//    NewObject creates a UObject that isn't spawned into a world.
+	UStaticMeshComponent* Body = NewObject<UStaticMeshComponent>();
+
+	// 2. Clean mesh -> the alarm must stay quiet. *Body turns the pointer into the
+	//    object itself, because FindLookProblems takes a reference.
+	TArray<FString> Problems = AFish::FindLookProblems(*Body);
+	TestEqual(TEXT("A mesh with no overlay has no problems"), Problems.Num(), 0);
+
+	// 3. Light the match: put an overlay on it ourselves.
+	UMaterialInterface* Overlay = UMaterial::GetDefaultMaterial(MD_Surface);
+	Body->SetOverlayMaterial(Overlay);
+
+	// 4. The alarm must go off.
+	Problems = AFish::FindLookProblems(*Body);
+	TestEqual(TEXT("An overlay is reported as exactly one problem"), Problems.Num(), 1);
+
+	// Only look inside the list if there's something in it. Problems[0] on an empty
+	// array would crash the test run instead of just failing.
+	if (!Problems.IsEmpty())
+	{
+		TestTrue(TEXT("The message names the overlay material, so you know what to clear"),
+			Problems[0].Contains(Overlay->GetName()));
+	}
+
+	// 5. The newer per-slot overlay (UE 5.5+) must be caught too. A fresh mesh, so the
+	//    whole-mesh overlay above doesn't muddle the count. Assigning the array directly
+	//    is fine here because this component is never rendered.
+	UStaticMeshComponent* SlotBody = NewObject<UStaticMeshComponent>();
+	SlotBody->MaterialSlotsOverlayMaterial = { Overlay };
+	Problems = AFish::FindLookProblems(*SlotBody);
+	TestEqual(TEXT("A per-slot overlay is reported as exactly one problem"), Problems.Num(), 1);
+	if (!Problems.IsEmpty())
+	{
+		TestTrue(TEXT("The per-slot message says which slot"), Problems[0].Contains(TEXT("slot 0")));
+	}
+
+	// 6. C++ itself must never set an overlay: the fish everyone is copied from is clean.
+	const UStaticMeshComponent* const CdoMesh = GetDefault<AFish>()->GetMesh();
+	if (TestNotNull(TEXT("AFish must create a Mesh component"), CdoMesh))
+	{
+		TestEqual(TEXT("AFish's own mesh has no overlay"), AFish::FindLookProblems(*CdoMesh).Num(), 0);
+	}
 
 	return true;
 }

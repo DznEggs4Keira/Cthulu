@@ -7,6 +7,7 @@
 #include "Engine/Texture2D.h"
 #include "Fish/FishMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 
 AFish::AFish()
 {
@@ -56,6 +57,14 @@ void AFish::InitializeFish(const FDataTableRowHandle& InSpecies, AAquarium* InAq
 		Mesh->SetStaticMesh(Row->Mesh);
 	}
 
+	// Checked after the species mesh is swapped in, since a mesh asset can carry an overlay
+	// too. Warn rather than clear it: hiding a setup mistake just moves the confusion, and a
+	// deliberate overlay added later (e.g. a selection highlight) is set after spawning anyway.
+	for (const FString& Problem : FindLookProblems(*Mesh))
+	{
+		UE_LOG(LogCthulu, Warning, TEXT("%s: %s"), *GetName(), *Problem);
+	}
+
 	// Multiply rather than overwrite, so a size/rotation set up on the mesh in BP_Fish
 	// (e.g. to make the plane face forward) is kept.
 	Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D() * Row->MeshScale);
@@ -92,6 +101,37 @@ void AFish::ApplySwimTexture(UTexture2D* Texture)
 	}
 
 	Material->SetTextureParameterValue(TextureParameterName, Texture);
+}
+
+TArray<FString> AFish::FindLookProblems(const UMeshComponent& Body)
+{
+	TArray<FString> Problems;
+
+	// Overlay Material lives under Details -> Rendering, hidden behind the "advanced" arrow,
+	// which is why it's so easy to set by accident and so hard to spot afterwards.
+	// GetOverlayMaterial also returns an overlay set on the mesh ASSET, not just on BP_Fish.
+	if (const UMaterialInterface* const Overlay = Body.GetOverlayMaterial())
+	{
+		Problems.Add(FString::Printf(
+			TEXT("'%s' has Overlay Material '%s'. An overlay draws the whole fish a second time on top, without the species texture (the \"double texture\" look). Clear it: BP_Fish -> select Mesh -> Details -> Rendering (expand the advanced arrow) -> Overlay Material. If it's empty there, it's set on the mesh asset itself."),
+			*Body.GetName(), *Overlay->GetName()));
+	}
+
+	// Since UE 5.5 an overlay can also be set per material slot. Same effect, different field.
+	// This is an "out" parameter: we hand over an empty array and the engine fills it in.
+	TArray<TObjectPtr<UMaterialInterface>> SlotOverlays;
+	Body.GetMaterialSlotsOverlayMaterial(SlotOverlays);
+	for (int32 Slot = 0; Slot < SlotOverlays.Num(); ++Slot)
+	{
+		if (const UMaterialInterface* const Overlay = SlotOverlays[Slot])
+		{
+			Problems.Add(FString::Printf(
+				TEXT("'%s' has '%s' as the overlay for material slot %d, which draws that part of the fish twice (the \"double texture\" look). Clear it: BP_Fish -> select Mesh -> Details -> Rendering (advanced) -> Material Slots Overlay Material."),
+				*Body.GetName(), *Overlay->GetName(), Slot));
+		}
+	}
+
+	return Problems;
 }
 
 const FFishSpeciesRow* AFish::GetSpecies() const
